@@ -1,0 +1,127 @@
+version: 2
+
+models:
+  - name: stg_clouddesk__accounts
+    description: Accounts cast to proper types, with missing industry and region labeled instead of left null.
+    columns:
+      - name: account_id
+        description: Primary key.
+        data_tests:
+          # WHY: account_id is the join key for users, subscriptions and tickets.
+          # IF IT FAILS: a duplicated account fans out every join into it, so dim_account gets
+          # two rows for one company and each of its tickets in fct_tickets matches twice,
+          # doubling that account's ticket count and its active_mrr_usd in any dashboard.
+          - unique
+          - not_null
+      - name: region
+        data_tests:
+          # WHY: 17 of 60 accounts (28%) arrive with no region, which staging relabels 'Unassigned'.
+          # IF IT FAILS: a new region value or a null slipping through means region slices of
+          # fct_tickets either drop those tickets (null) or show a stray category nobody filters for,
+          # so regional ticket totals stop adding up to the company total.
+          - accepted_values:
+              arguments:
+                values: ['APAC', 'EMEA', 'LATAM', 'Unassigned']
+
+  - name: stg_clouddesk__users
+    description: Users with role casing standardized and login dates cast.
+    columns:
+      - name: user_id
+        data_tests:
+          # WHY: one row per user is what lets int_account_users count seats with count(*).
+          # IF IT FAILS: a repeated user is counted twice, so total_users and admin_users in
+          # dim_account are inflated for that account.
+          - unique
+          - not_null
+      - name: account_id
+        data_tests:
+          # WHY: users only mean something through their account.
+          # IF IT FAILS: an orphan user is silently dropped when int_account_users groups by
+          # account and dim_account is joined, so seat counts per account come out too low.
+          - relationships:
+              arguments:
+                to: ref('stg_clouddesk__accounts')
+                field: account_id
+      - name: user_role
+        data_tests:
+          # WHY: the raw role column has 75 'admin' and 74 'Admin', which staging lowercases.
+          # IF IT FAILS: if casing drift comes back, int_account_users counts only one spelling as
+          # an admin, so admin_users in dim_account would be cut roughly in half.
+          - accepted_values:
+              arguments:
+                values: ['admin', 'member', 'viewer']
+
+  - name: stg_clouddesk__subscriptions
+    description: Subscriptions with status casing fixed and the 99999 MRR placeholder nulled out.
+    columns:
+      - name: subscription_id
+        data_tests:
+          # WHY: this is the unique_key for snap_subscriptions.
+          # IF IT FAILS: the snapshot cannot tell which row a change belongs to, so it either
+          # errors or merges two subscriptions into one history, and Type 2 rows get corrupted.
+          - unique
+          - not_null
+      - name: account_id
+        data_tests:
+          # IF IT FAILS: an orphan subscription's MRR never reaches dim_account, so
+          # total active MRR across dim_account is lower than the real book of business.
+          - relationships:
+              arguments:
+                to: ref('stg_clouddesk__accounts')
+                field: account_id
+      - name: status
+        data_tests:
+          # WHY: raw has 38 'active', 20 'Active' and 12 'churned'.
+          # IF IT FAILS: int_account_subscriptions filters on status = 'active', so any other
+          # spelling drops that subscription's revenue from active_mrr_usd and can flip an
+          # account's customer_status in dim_account from 'Active' to 'Churned'.
+          - accepted_values:
+              arguments:
+                values: ['active', 'churned']
+      - name: mrr_usd
+        data_tests:
+          # WHY: 17 of 70 subscriptions carry the 99999 placeholder (13 of them active).
+          # Set to warn, not error: the gap is real in the source and the pipeline flags it
+          # (is_mrr_placeholder, active_subs_missing_mrr) instead of hiding it.
+          # IF IT FAILS (warns): active_mrr_usd in dim_account understates revenue for those
+          # accounts. Left as 99999 it would have overstated it by about $1.3M a month.
+          - not_null:
+              config:
+                severity: warn
+
+  - name: stg_clouddesk__tickets
+    description: Tickets with priority and status casing standardized and timestamps cast.
+    columns:
+      - name: ticket_id
+        data_tests:
+          # IF IT FAILS: fct_tickets is one row per ticket, so a duplicate inflates ticket volume
+          # and pulls the average resolution time toward whichever ticket repeats.
+          - unique
+          - not_null
+      - name: account_id
+        data_tests:
+          # WHY: all 600 tickets currently map to a real account, but tickets are the highest
+          # volume table and the one most likely to reference an account that was deleted or not loaded.
+          # IF IT FAILS: the relationships test on fct_tickets would fail too, and the orphan tickets
+          # show up with no industry, region or plan, so account-level ticket totals stop matching the overall total.
+          - relationships:
+              arguments:
+                to: ref('stg_clouddesk__accounts')
+                field: account_id
+      - name: priority
+        data_tests:
+          # WHY: raw priority has 122 'URGENT', 123 'High' and 119 'high'. Staging maps them with initcap.
+          # IF IT FAILS: the SLA lookup in int_tickets_enriched is keyed on these exact values,
+          # so an unmatched priority gets a null sla_target_hours and is_sla_breached goes null,
+          # quietly removing those tickets from the SLA breach rate.
+          - accepted_values:
+              arguments:
+                values: ['Urgent', 'High', 'Medium', 'Low']
+      - name: status
+        data_tests:
+          # WHY: raw has 'closed' and 'Closed' plus 'resolved' and 'open'.
+          # IF IT FAILS: is_resolved checks for 'closed' or 'resolved', so a new spelling would
+          # count a finished ticket as open and inflate the open backlog.
+          - accepted_values:
+              arguments:
+                values: ['open', 'closed', 'resolved']

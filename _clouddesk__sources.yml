@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: clouddesk
+    description: Raw CloudDesk SaaS extracts, loaded as all-VARCHAR tables by setup/01_load_raw_tables.sql.
+    database: ALY6600_DB
+    schema: CLOUDDESK_RAW
+    tables:
+      - name: accounts
+        description: One row per customer account.
+      - name: users
+        description: One row per user seat belonging to an account.
+      - name: subscriptions
+        description: One row per subscription. Current state only, so history has to come from the snapshot.
+      - name: tickets
+        description: One row per support ticket.

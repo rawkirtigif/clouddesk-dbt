@@ -1,0 +1,24 @@
+version: 2
+
+models:
+  - name: int_account_subscriptions
+    description: One row per account that has ever had a subscription, with active MRR, seats and top plan.
+    columns:
+      - name: account_id
+        data_tests:
+          # WHY: this model changes grain from subscription to account.
+          # IF IT FAILS: a bad group by would leave more than one row per account, and the left join
+          # in dim_account would duplicate that account, doubling its tickets in any join to fct_tickets.
+          - unique
+          - not_null
+  - name: int_account_users
+    description: One row per account with users, with admin and never-logged-in counts.
+    columns:
+      - name: account_id
+        data_tests:
+          # WHY: same grain change as int_account_subscriptions, from user to account.
+          # IF IT FAILS: dim_account's left join to this model duplicates the account, which
+          # breaks dim_account's own unique test and doubles that account's tickets in any join.
+          - unique
+  - name: int_tickets_enriched
+    description: Tickets with resolution hours, SLA target (from the sla_hours var) and breach flag.

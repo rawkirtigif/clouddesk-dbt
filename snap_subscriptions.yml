@@ -1,0 +1,15 @@
+snapshots:
+  - name: snap_subscriptions
+    description: >
+      SCD Type 2 history of subscriptions. Uses the check strategy on plan, seats, mrr_usd and status
+      instead of the timestamp strategy, because updated_at is not reliable in this source:
+      8 of 70 subscriptions have an updated_at earlier than their own start date
+      (see tests/assert_subscription_updated_after_start.sql). A timestamp strategy only records a
+      change when updated_at moves forward, so it would miss real plan or MRR changes on rows like
+      these. Reads from staging so casing fixes ('Active' vs 'active') do not create fake versions.
+    relation: ref('stg_clouddesk__subscriptions')
+    config:
+      schema: snapshots
+      unique_key: subscription_id
+      strategy: check
+      check_cols: ['plan', 'seats', 'mrr_usd', 'status']

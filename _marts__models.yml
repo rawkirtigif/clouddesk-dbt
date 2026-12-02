@@ -1,0 +1,64 @@
+version: 2
+
+models:
+  - name: dim_account
+    description: One row per account with firmographics, subscription health and user counts.
+    columns:
+      - name: account_id
+        data_tests:
+          # WHY: this is the grain of the dimension and the key fct_tickets joins on.
+          # IF IT FAILS: every ticket for a duplicated account matches twice, so ticket counts and
+          # SLA breach counts by industry or region are overstated.
+          - unique
+          - not_null
+      - name: customer_status
+        data_tests:
+          # WHY: this label is derived from subscription counts, with 21 of 60 accounts having
+          # no subscription at all.
+          # IF IT FAILS: a null or unexpected status means the CASE logic missed a combination,
+          # so a churn or active customer count filtered on this column leaves accounts out.
+          - accepted_values:
+              arguments:
+                values: ['Active', 'Churned', 'No Subscription']
+
+  - name: dim_date
+    description: Calendar dimension from date_spine_start to date_spine_end.
+    columns:
+      - name: date_day
+        data_tests:
+          # WHY: the spine is generated, not loaded, so an off-by-one in row_number or the
+          # generator could repeat or skip a day.
+          # IF IT FAILS: a repeated date doubles every ticket opened that day when fct_tickets
+          # joins on opened_date, so that day's and month's ticket counts are overstated.
+          - unique
+          - not_null
+
+  - name: fct_tickets
+    description: One row per support ticket. Join to dim_account on account_id and dim_date on opened_date.
+    columns:
+      - name: ticket_id
+        data_tests:
+          # WHY: fct_tickets should stay exactly one row per ticket after passing through
+          # int_tickets_enriched.
+          # IF IT FAILS: a join added upstream has fanned out the fact, so ticket volume, open
+          # backlog and SLA breach counts are all overstated by the same duplicates.
+          - unique
+          - not_null
+      - name: account_id
+        data_tests:
+          # WHY: this is the fact's only path to industry, region and plan.
+          # IF IT FAILS: an inner join to dim_account drops the ticket from every account-level
+          # report, and a left join leaves it in an unlabeled bucket, so the totals disagree.
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: opened_date
+        data_tests:
+          # WHY: tickets run Jan 2024 to Jun 2025 and dim_date is built from vars, not from the data.
+          # IF IT FAILS: tickets opened outside the spine vanish from monthly trend charts joined on
+          # dim_date, so the latest months look like volume dropped when the spine just ended.
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
