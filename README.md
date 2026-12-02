@@ -83,4 +83,4 @@ Expected row counts: `dim_account` 60, `fct_tickets` 600, `dim_date` 731, `snap_
 
 The resolution targets (Urgent 4h, High 24h, Medium 72h, Low 120h) are my assumptions, since the dataset has no SLA policy. They live in `dbt_project.yml` under `vars` so they can be changed without touching SQL. The 99999 MRR value is assumed to be a placeholder based on how it shows up across every plan.
 
-Tested with dbt 1.10+ (uses the `arguments:` syntax for generic tests and YAML-defined snapshots).
+Tested on dbt Fusion 2.0 (uses the arguments: syntax for generic tests and YAML-defined snapshots).
