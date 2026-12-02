@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: stg_clouddesk__accounts
-    description: Accounts cast to proper types, with missing industry and region labeled instead of left null.
+    description: Accounts cast to proper types, with region 'NA' renamed 'NAMER' and missing industry labeled 'Unknown'.
     columns:
       - name: account_id
         description: Primary key.
@@ -15,13 +15,15 @@ models:
           - not_null
       - name: region
         data_tests:
-          # WHY: 17 of 60 accounts (28%) arrive with no region, which staging relabels 'Unassigned'.
-          # IF IT FAILS: a new region value or a null slipping through means region slices of
-          # fct_tickets either drop those tickets (null) or show a stray category nobody filters for,
-          # so regional ticket totals stop adding up to the company total.
+          # WHY: 17 of 60 accounts are in region 'NA' (North America). pandas and many CSV readers
+          # silently turn 'NA' into null, which is exactly what happened during profiling.
+          # Staging renames it 'NAMER' so it survives every tool.
+          # IF IT FAILS: if 'NA' slips back in or gets read as null, North America drops out of every
+          # region slice of fct_tickets and dim_account. That is 28% of accounts missing from regional
+          # ticket and MRR totals, which then stop adding up to the company total.
           - accepted_values:
               arguments:
-                values: ['APAC', 'EMEA', 'LATAM', 'Unassigned']
+                values: ['APAC', 'EMEA', 'LATAM', 'NAMER', 'Unassigned']
 
   - name: stg_clouddesk__users
     description: Users with role casing standardized and login dates cast.
