@@ -2,8 +2,8 @@
 -- In dbt Cloud: open this file and click Preview. It does not build anything.
 -- Each row is one check and how many raw rows hit it.
 
-select 'accounts: region is null' as check_name, count(*) as rows_affected
-from {{ source('clouddesk', 'accounts') }} where region is null
+select 'accounts: region coded NA (North America)' as check_name, count(*) as rows_affected
+from {{ source('clouddesk', 'accounts') }} where region = 'NA'
 union all
 select 'accounts: industry is null', count(*)
 from {{ source('clouddesk', 'accounts') }} where industry is null

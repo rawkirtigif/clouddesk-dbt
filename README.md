@@ -42,8 +42,7 @@ flowchart LR
 
 | Finding | Handling |
 |---|---|
-| 17 of 60 accounts have no region, 4 have no industry | Labeled `Unassigned` / `Unknown` in staging, region locked with accepted_values |
-| Mixed casing: `Admin` vs `admin` (74 rows), `Active` vs `active` (20), `URGENT` / `high` (241), `Closed` vs `closed` (149) | Standardized in staging, then accepted_values tests on every one of these columns |
+| 17 of 60 accounts have region `NA` (North America), which CSV readers like pandas silently turn into null; 4 have no industry | `NA` renamed `NAMER` in staging, missing industry labeled `Unknown`, region locked with accepted_values || Mixed casing: `Admin` vs `admin` (74 rows), `Active` vs `active` (20), `URGENT` / `high` (241), `Closed` vs `closed` (149) | Standardized in staging, then accepted_values tests on every one of these columns |
 | 17 subscriptions have MRR = 99999 on every plan, including Starter | Treated as a missing price: `mrr_usd` set to null, flagged with `is_mrr_placeholder`, warned on by a not_null test |
 | 8 subscriptions have `updated_at` earlier than their start date | Reason the snapshot uses the check strategy, tracked by a warn-level custom test |
 | 24 accounts have more than one subscription, 21 have none | Rolled up in `int_account_subscriptions`, `customer_status` derived in `dim_account` |
